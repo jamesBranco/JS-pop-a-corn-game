@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+    <title>Pop-a-Corn</title>
+    <link href="css/game.css" rel="stylesheet" />
+    <meta charset="utf-8">
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka+One&family=Nunito:wght@400;700&display=swap"
+        rel="stylesheet">
+    <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+    <link rel="stylesheet" href="//code.jquery.com/ui/1.13.2/themes/base/jquery-ui.css">
+    <link rel="icon" href="/img/favicon.ico" type="image/x-icon">
+</head>
+
+<body>
+
+    <div id="content">
+
+        <div id="greeting-message"></div>
+
+        <h1>Pop-a-Corn</h1>
+
+        <p id="directions"><strong>Fast-paced action, addictive gameplay, and a whole lot of crunch!</strong><br><br>
+
+            Click "Start" and get ready. You've got 30 seconds to pop as many popcorn kernels as you can! Whether
+            you're chasing high scores or just looking for a poppin' good time.<br>
+            So... what are you waiting for?<br><strong><br>Let it pop!</strong>
+        </p>
+
+        <div class="controlpanel">
+            <span id="score">0 pts</span>
+            <span id="timer-display" class="hidden-timer">30 seconds left</span>
+        </div>
+
+        <div id="controls">
+            <button type="button" id="start_button">Start!</button>
+        </div>
+
+        <div id="gamespace">
+        </div>
+
+    </div>
+
+    <div id="game-over-dialog" title="Game Over!" style="display:none;">
+        <p>You popped <span id="final-score">0</span> popcorn kernels!</p>
+    </div>
+
+    <footer></footer>
+
+    <script src="//code.jquery.com/ui/1.13.2/jquery-ui.min.js"></script>
+    <script>
+        // Global variables
+        let gamerFirstName; 
+        let userScore = 0; 
+        let secondsRemaining = 30; 
+        let timerInterval; 
+        let imageAddInterval; 
+        let imageTimeouts = {}; 
+
+        // Random number functions for positioning and intervals
+        function getRandomX() {
+            // Calculates a random X position within the gamespace
+            const gamespaceWidth = $('#gamespace').width() - 120; 
+            return Math.floor(Math.random() * Math.max(0, gamespaceWidth));
+        }
+
+        function getRandomY() {
+            // Calculates a random Y position within the gamespace,
+            const gamespaceHeight = $('#gamespace').height() - 120; 
+            return Math.floor(Math.random() * Math.max(0, gamespaceHeight));
+        }
+
+        // Function to get a random interval between 0 and 2000 milliseconds for image appearance/disappearance
+        function getRandomInterval() {
+            return Math.floor(Math.random() * 2001); // Maximun of 2 seconds
+        }
+
+        // Function to add image to gamespace dynamically
+        function addImage() {
+            const xPos = getRandomX(); // Get random X
+            const yPos = getRandomY(); // Get random Y
+            const uniqueId = `img-${Date.now()}-${Math.floor(Math.random() * 1000)}`; // Generate a unique ID for each image
+
+            // Construct the image HTML with unique ID and inline style for random positioning
+            const imageHTML = `<img src="img/GSingle.png" alt="Popcorn Kernel" class="game-image" id="${uniqueId}" style="left: ${xPos}px; top: ${yPos}px;">`;
+            $('#gamespace').append(imageHTML); // Add the image to the gamespace
+
+            // Set a timeout for the current image to disappear random
+            // Store the timeout ID in the imageTimeouts object using the image's unique created ID
+            imageTimeouts[uniqueId] = setTimeout(() => {
+                $(`#${uniqueId}`).remove(); // Remove the image
+                delete imageTimeouts[uniqueId]; // Remove its timeout ID from the tracking object
+            }, getRandomInterval() + 1000); 
+
+            // Schedule the next image addition with a random interval, only if the game is still active
+            if (secondsRemaining > 0) {
+                imageAddInterval = setTimeout(addImage, getRandomInterval());
+            }
+        }
+
+        // Function to increment the score
+        function incrementScore() {
+            userScore++; // Increase score by 1
+            $('#score').html(`${userScore} pts`); // Update score display
+
+            // When an image is clicked and removed, clear its associated disappearance timeout
+            const clickedImageId = $(this).attr('id'); // Get the ID of the clicked image
+            if (imageTimeouts[clickedImageId]) {
+                clearTimeout(imageTimeouts[clickedImageId]); // Clear the timeout for this specific image
+                delete imageTimeouts[clickedImageId]; // Remove it from the tracking object
+                $(this).remove();
+            }
+        }
+
+        // Function to decrement the timer
+        function decrementTimer() {
+            secondsRemaining--; 
+            // Ensure timer doesn't go below 0 for display purposes
+            $('#timer-display').html(`${Math.max(0, secondsRemaining)} seconds left`);
+
+            if (secondsRemaining <= 0) {
+                // Game over actions
+                clearInterval(timerInterval); // Stop the main game timer
+                clearTimeout(imageAddInterval); // Stop scheduling new images
+
+                // Clear all existing image disappearance timeouts
+                for (const id in imageTimeouts) {
+                    clearTimeout(imageTimeouts[id]);
+                }
+                imageTimeouts = {}; // Clear object
+
+                $('#gamespace').empty(); // Remove all images from the gamespace
+                $('#gamespace').off('click', '.game-image'); 
+
+                $('#timer-display').html("Time's Up!"); // Update timer display to "Time's Up!"
+
+                // Show the game over dialog with the final score
+                $('#final-score').text(userScore);
+                $('#game-over-dialog').dialog({
+                    modal: true, 
+                    buttons: {
+                        "Play Again": function() {
+                            $(this).dialog("close"); 
+                            resetGame(); // Reset the game
+                        }
+                    }
+                });
+
+                // Re-enable the start button after the game ends
+                $('#start_button').on('click', function () {
+                    startGame();
+                    $(this).off('click'); 
+                });
+            }
+        }
+
+        // Function to start the game
+        function startGame() {
+            resetGame(true); // Call reset game to initialize values
+            $('#timer-display').show(); // Show the timer display
+
+            // Disable the start button to prevent multiple clicks during the game
+            $('#start_button').off('click');
+
+            // Start the timer countdown (decrements every second)
+            timerInterval = setInterval(decrementTimer, 1000);
+
+            // Start adding images with random intervals
+            addImage();
+
+            // Re-enable clickability for game images for the new game
+            $('#gamespace').on('click', '.game-image', incrementScore);
+        }
+
+        // Function to reset the game for a new round
+        function resetGame(initialStart = false) {
+            // Reset global variables
+            userScore = 0;
+            secondsRemaining = 30;
+
+            // Clear any active intervals
+            clearInterval(timerInterval);
+            clearTimeout(imageAddInterval);
+            for (const id in imageTimeouts) {
+                clearTimeout(imageTimeouts[id]);
+            }
+            imageTimeouts = {};
+
+            // Update display elements
+            $('#score').html(`${userScore} pts`);
+            $('#timer-display').html(`${secondsRemaining} seconds left`);
+            if(!initialStart) { 
+                $('#timer-display').hide();
+            }
+            $('#gamespace').empty(); // Clear all images from the gamespace
+
+            // Ensure start button is clickable for a new game
+            if(!initialStart) { 
+                $('#start_button').on('click', function () {
+                    startGame();
+                    $(this).off('click');
+                });
+            }
+        }
+
+
+        // jQuery's ready function - executes when the DOM is fully loaded
+        $(document).ready(function () {
+            // Initialize the game over dialog
+            $("#game-over-dialog").dialog({
+                autoOpen: false, 
+                resizable: false,
+                height: "auto",
+                width: 400,
+                modal: true,
+                buttons: {
+                    
+                }
+            });
+
+            // Stylize the start button
+            $('#start_button').css({
+                'width': '150px',
+                'height': '60px',
+                'font-size': '22px',
+                'background-color': '#FFD700',
+                'color': '#2C3E50',
+                'border-radius': '15px'
+            });
+
+            // Add a click event listener to the start button to start the game
+            $('#start_button').on('click', function () {
+                startGame();
+            });
+
+            // Load content from load.html (Footer)
+            $('footer').load('load.html');
+        });
+
+        // Greeting message
+        window.onload = function () {
+            gamerFirstName = prompt("Please enter your first name:"); 
+
+            // Set a default name if no name is entered or input is cancelled
+            if (gamerFirstName === null || gamerFirstName.trim() === "") {
+                gamerFirstName = "Player";
+            } else {
+                gamerFirstName = gamerFirstName.trim(); 
+            }
+
+            // Display welcome message to the user
+            const greetingElement = document.getElementById('greeting-message');
+            greetingElement.innerHTML = `<p class="welcome-phrase">Are you ready to play the game, ${gamerFirstName}?</p>`;
+        };
+
+    </script>
+
+</body>
+
+</html>
